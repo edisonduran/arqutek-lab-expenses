@@ -34,6 +34,7 @@ gastos exportar salida.csv --mes 2026-10              # CSV: fecha,categoria,mon
 - Las categorías se guardan en minúsculas.
 - Errores: mensaje en stderr y código de salida 1; éxito: 0.
 - `resumen`, `categorias`, `listar`, `meses` y `exportar`, y también `buscar`, no crean `gastos.json` si no existe.
+- Para buscar un texto que empieza por `-`, use `--`: `gastos buscar -- -5`.
 - Un `gastos.json` corrupto o vacío nunca se sobrescribe.
 
 ## Datos
