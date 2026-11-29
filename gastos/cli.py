@@ -30,6 +30,9 @@ def build_parser() -> argparse.ArgumentParser:
     li.add_argument("--categoria")
     me = sub.add_parser("meses", help="meses con gastos")
     me.add_argument("--categoria")
+    bu = sub.add_parser("buscar", help="buscar gastos por texto")
+    bu.add_argument("texto")
+    bu.add_argument("--mes")
     e = sub.add_parser("exportar", help="exportar a CSV")
     e.add_argument("archivo")
     e.add_argument("--mes")
@@ -72,6 +75,14 @@ def main(argv=None) -> int:
                 for k, n, t in lista:
                     print(f"{k}: {n} gastos, total: {t:.2f}")
                 print(f"total: {total:.2f}")
+        elif args.cmd == "buscar":
+            gs, total = service.buscar(ruta, args.texto, args.mes)
+            if not gs:
+                print(f'No hay gastos que coincidan con "{args.texto.strip()}"')
+            else:
+                for g in gs:
+                    print(f"{g.fecha.isoformat()} {g.categoria} {g.monto:.2f} {g.nota}".rstrip())
+                print(f"{len(gs)} gastos, total: {total:.2f}")
         else:
             n = service.exportar(ruta, args.archivo, args.mes)
             print(f"Exportados {n} gastos a {args.archivo}")

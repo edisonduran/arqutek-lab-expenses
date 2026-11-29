@@ -25,13 +25,16 @@ gastos listar --mes 2026-10
 gastos listar --categoria comida
 gastos meses                                          # meses con gastos
 gastos meses --categoria comida
+gastos buscar cine                                       # busca en nota o categoría
+gastos buscar taxi --mes 2026-10
 gastos exportar salida.csv --mes 2026-10              # CSV: fecha,categoria,monto,nota
 ```
 
 - Montos con Decimal y dos decimales (ROUND_HALF_UP); deben ser > 0.
 - Las categorías se guardan en minúsculas.
 - Errores: mensaje en stderr y código de salida 1; éxito: 0.
-- `resumen`, `categorias`, `listar`, `meses` y `exportar` no crean `gastos.json` si no existe.
+- `resumen`, `categorias`, `listar`, `meses` y `exportar`, y también `buscar`, no crean `gastos.json` si no existe.
+- Para buscar un texto que empieza por `-`, use `--`: `gastos buscar -- -5`.
 - Un `gastos.json` corrupto o vacío nunca se sobrescribe.
 
 ## Datos

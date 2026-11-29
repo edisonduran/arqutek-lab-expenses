@@ -15,7 +15,7 @@ def ruta_por_defecto() -> Path:
 
 
 def _corrupto(ruta: Path, motivo: str) -> GastoError:
-    return GastoError(f"El archivo {ruta} está corrupto ({motivo}). No se modificó.")
+    return GastoError(f"Error: el archivo {ruta} está corrupto ({motivo}). No se modificó.")
 
 
 def cargar(ruta) -> list[Gasto]:

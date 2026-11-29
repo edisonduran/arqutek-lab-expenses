@@ -72,3 +72,17 @@ def meses(ruta, categoria=None):
         sel = domain.filtrar_categoria(sel, categoria)
     lista = domain.agrupar_por_mes(sel)
     return lista, sum((t for _, _, t in lista), Decimal("0.00"))
+
+
+def buscar(ruta, texto, mes=None):
+    """Devuelve (gastos coincidentes por fecha, total); solo lectura."""
+    q = texto.strip().lower()
+    if not q:
+        raise domain.GastoError("Error: el texto de búsqueda no puede estar vacío")
+    sel = storage.cargar(ruta)
+    if mes is not None:
+        a, m = domain.parse_mes(mes)
+        sel = domain.filtrar_mes(sel, a, m)
+    sel = [g for g in sel if q in g.nota.lower() or q in g.categoria.lower()]
+    sel = domain.ordenar_por_fecha(sel)
+    return sel, sum((g.monto for g in sel), Decimal("0.00"))

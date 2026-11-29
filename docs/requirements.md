@@ -15,6 +15,8 @@ Herramienta de línea de comandos en Python 3.11, solo biblioteca estándar. Per
 - `listar`: línea por gasto `AAAA-MM-DD categoria monto nota` (separados por espacio, monto con dos decimales, nota al final y vacía si no hay); pie `N gastos` y `total: 0.00` (formato igual a `resumen`); orden por fecha ascendente, empate por orden de registro; mes sin gastos (o filtro sin coincidencias) imprime `No hay gastos en AAAA-MM` con código 0, como `categorias`. El formato exacto del pie lo fija el Arquitecto/Desarrollador siguiendo el estilo existente.
 - `meses`: línea por mes `AAAA-MM: N gastos, total: 0.00` (mismo estilo que el pie de `listar`, "gastos" también si N=1) y última línea `total: 0.00` con el total general; orden cronológico ascendente; solo meses con gastos, sobre todos los años; sin `--mes` (argumento desconocido, error de uso); sin gastos o filtro sin coincidencias imprime `No hay gastos` (sin mes, porque abarca todos) con código 0.
 
+- `buscar`: `gastos buscar TEXTO [--mes AAAA-MM]`; coincide si TEXTO (sin espacios en los extremos, sin distinguir mayúsculas) está contenido en la nota o en la categoría; sin `--mes` busca en todos los meses y años (como `meses`), con `--mes` solo en ese mes; orden por fecha ascendente, empate por orden de registro; línea por gasto y pie con el mismo formato que `listar` (`AAAA-MM-DD categoria monto nota`, `N gastos, total: 0.00`); sin coincidencias imprime `No hay gastos que coincidan con "TEXTO"` en stdout con código 0; TEXTO vacío o solo espacios: error en stderr `Error: el texto de búsqueda no puede estar vacío` y código 1; falta de TEXTO es error de uso (código 1).
+
 ## Historias
 
 ### US-01 Registrar un gasto (must, 3 pts)
@@ -148,6 +150,39 @@ Como usuario y como equipo quiero README y CHANGELOG actualizados y pruebas pyte
 - Given el README, When se revisa, Then la sección Uso incluye `gastos meses` y `gastos meses --categoria comida`, y la lista de garantías menciona `meses` junto a `resumen`, `categorias`, `listar` y `exportar`.
 - Given el CHANGELOG, When se revisa, Then la entrada de `meses` está en `[Sin publicar]` y la versión `0.1.0` no cambia.
 - Given la suite, When ejecuto `pytest`, Then hay pruebas de orden cronológico, cantidad y total por mes, total general, filtro de categoría, sin gastos, argumento inválido, sin crear archivo, sin modificar datos y JSON corrupto, y las pruebas existentes siguen pasando sin modificarse.
+
+### US-22 Buscar gastos por texto (must, 3 pts)
+Como persona que controla sus finanzas quiero `gastos buscar TEXTO` para encontrar los gastos cuya nota o categoría contiene un texto y saber cuánto sumaron, sin revisar todo el listado.
+- Given gastos 2026-11-20 ocio 20.00 nota "Cine con Ana", 2026-09-03 comida 10.00 nota "pizza", 2026-10-10 transporte 3.50 nota "taxi al cine" y 2026-10-12 comida 5.00 sin nota, when ejecuto `gastos buscar cine`, then imprime en una línea cada gasto coincidente, del más antiguo al más reciente (`2026-10-10 transporte 3.50 taxi al cine`, `2026-11-20 ocio 20.00 Cine con Ana`) con fecha, categoría, monto con dos decimales y nota, y el código es 0.
+- Given los mismos gastos, when ejecuto `gastos buscar comida`, then también coinciden por categoría los gastos de comida (aunque la nota no contenga el texto) y se listan en orden de fecha.
+- Given los mismos gastos, when termina el listado de `gastos buscar cine`, then la última línea indica cuántos gastos y su total (`2 gastos, total: 23.50`).
+- Given gastos en varios meses y años, when ejecuto `gastos buscar` sin `--mes`, then se buscan en todos los meses y años, no solo en el mes actual.
+- Given dos gastos coincidentes con la misma fecha, when ejecuto el comando, then salen en el orden en que fueron registrados.
+
+### US-23 Búsqueda sin distinguir mayúsculas y filtro por mes (must, 2 pts)
+Como usuario quiero que la búsqueda ignore mayúsculas y pueda limitarse a un mes con `--mes AAAA-MM` para encontrar gastos sin recordar cómo escribí la nota y acotar el resultado.
+- Given un gasto con nota "Cine con Ana" y otro con categoría "ocio", when ejecuto `gastos buscar CINE` y `gastos buscar OcIo`, then ambos comandos encuentran su gasto sin distinguir mayúsculas.
+- Given gastos con la nota "taxi" en 2026-09 y 2026-10, when ejecuto `gastos buscar taxi --mes 2026-10`, then solo se listan y suman los de octubre.
+- Given `--mes 2026-13` o `--mes abc`, when ejecuto `gastos buscar taxi`, then se muestra en stderr el mismo mensaje de mes inválido que `resumen` y el código es 1.
+- Given un TEXTO con espacios en los extremos (`"  taxi  "`), when ejecuto el comando, then se buscan los gastos que contienen `taxi`.
+
+### US-24 Sin coincidencias y errores en `buscar` (must, 2 pts)
+Como usuario quiero que `buscar` avise claramente cuando nada coincide o la entrada es inválida, con el mismo estilo que `listar` y `meses`, para no confundir una búsqueda sin resultados con un fallo.
+- Given gastos que no contienen `viajes`, when ejecuto `gastos buscar viajes`, then se imprime en stdout `No hay gastos que coincidan con "viajes"`, sin líneas de gastos ni pie, y el código es 0.
+- Given un TEXTO vacío (`gastos buscar ""`) o solo de espacios (`gastos buscar "   "`), when ejecuto el comando, then se muestra en stderr `Error: el texto de búsqueda no puede estar vacío` y el código es 1.
+- Given que no se indica TEXTO (`gastos buscar`) o se pasa un argumento desconocido (`gastos buscar taxi --foo`), when ejecuto, then error de uso en stderr y código 1.
+
+### US-25 `buscar` es de solo lectura y robusto (must, 2 pts)
+Como usuario quiero que `buscar` nunca cambie ni cree mis datos y respete archivos dañados, para no perder información.
+- Given que gastos.json no existe, when ejecuto `gastos buscar taxi`, then imprime el mensaje de sin coincidencias, el código es 0 y gastos.json sigue sin existir.
+- Given un gastos.json válido, when ejecuto `gastos buscar taxi`, then el archivo queda byte a byte idéntico.
+- Given un gastos.json con JSON corrupto, when ejecuto `gastos buscar taxi`, then se informa el error en stderr, el código es 1 y el archivo queda byte a byte intacto.
+
+### US-26 Documentar `buscar` y probarlo (should, 2 pts)
+Como usuario y como equipo quiero README y CHANGELOG actualizados y pruebas pytest del comando para descubrirlo y evitar regresiones.
+- Given el README, when se revisa, then la sección Uso incluye `gastos buscar cine` y `gastos buscar taxi --mes 2026-10`, y la lista de garantías menciona `buscar` junto a `resumen`, `categorias`, `listar`, `meses` y `exportar`.
+- Given el CHANGELOG, when se revisa, then la entrada de `buscar` está en `[Sin publicar]` y la versión `0.1.0` no cambia.
+- Given la suite, when ejecuto `pytest`, then hay pruebas de orden por fecha, coincidencia por nota y por categoría, mayúsculas, filtro de mes, pie con cantidad y total, sin coincidencias, texto vacío, mes inválido, sin crear archivo, sin modificar datos y JSON corrupto, y las pruebas existentes siguen pasando sin modificarse.
 
 ## No funcionales
 - Python 3.11, solo biblioteca estándar (pytest solo para pruebas).
