@@ -7,7 +7,7 @@
 | Ruta | Responsabilidad |
 |---|---|
 | `gastos/domain.py` | Dominio puro: Gasto, validaciones, totales (Decimal) |
-| `gastos/service.py` | Casos de uso: registrar, resumen, exportar, categorias, listar, meses |
+| `gastos/service.py` | Casos de uso: registrar, resumen, exportar, categorias, listar, meses, buscar |
 | `gastos/storage.py` | Lectura/escritura atómica de gastos.json |
 | `gastos/exporter.py` | Escritura CSV |
 | `gastos/cli.py`, `__main__.py` | Interfaz argparse, stderr, códigos de salida |
@@ -45,12 +45,19 @@ Dependencias: cli → service → (domain, storage, exporter); domain no depende
     - Errores (JSON corrupto, uso) por `GastoError` → stderr, código 1; el archivo queda intacto.
     - Rendimiento: una carga y una pasada con dict; 10 000 gastos << 1 s.
     - Docs: README (Uso: `gastos meses`, `gastos meses --categoria comida`; garantías de solo lectura mencionan `meses`) y CHANGELOG en `[Sin publicar]`, sin tocar 0.1.0.
+13. **Comando `buscar TEXTO [--mes AAAA-MM]`** (US-22..26): solo lectura, sin módulos nuevos ni cambios en gastos.json.
+    - `domain.filtrar_texto(gastos, texto) -> list[Gasto]`: puro; `t = texto.strip().lower()`; coincide si `t in nota.lower()` o `t in categoria.lower()` (subcadena, sin distinguir mayúsculas).
+    - `service.buscar(ruta, texto, mes=None) -> tuple[list[Gasto], Decimal]`: valida primero `texto.strip()` no vacío (`GastoError("Error: el texto de búsqueda no puede estar vacío")`), luego `storage.cargar`. Sin `--mes` busca en todos los meses y años (NO usa el mes actual por defecto); con `--mes` valida con `domain.parse_mes` (mismo mensaje que `resumen`) y aplica `filtrar_mes`. Orden con `ordenar_por_fecha` (estable: mismo día = orden de registro). Total con `Decimal`. No usa `storage.guardar`.
+    - `cli.py`: subparser `buscar` con `texto` posicional y `--mes`. Línea por gasto idéntica a `listar`; pie `N gastos, total: X.XX`. Sin coincidencias (incluye archivo ausente) => stdout `No hay gastos que coincidan con "TEXTO"` (TEXTO ya sin espacios extremos), sin pie, código 0.
+    - Errores (texto vacío, mes inválido, JSON corrupto, uso/`--foo`/sin TEXTO) por `GastoError` → stderr, código 1; archivo intacto/no creado.
+    - Docs: README (Uso: `gastos buscar cine`, `gastos buscar taxi --mes 2026-10`; garantías de solo lectura mencionan `buscar`) y CHANGELOG en `[Sin publicar]`, sin tocar 0.1.0.
 
 ## Pruebas
 pytest, ejecuta `main([...])` directamente con `capsys`; fixtures con tmp_path (ausente, válido, corrupto, vacío). Unitarias del dominio (montos, fechas, mes, categoría) + integración por comando, verificando código 1 y bytes intactos. Un test de rendimiento con 10 000 gastos.
 Para `categorias`: nuevo `tests/test_categorias.py` (orden, empates, Comida/COMIDA, total, mes vacío, mes inválido, `--foo`, archivo ausente no creado, bytes idénticos, JSON corrupto); los tests existentes no se tocan.
 Para `listar`: nuevo `tests/test_listar.py` (orden por fecha, mismo día en orden de registro, pie con cantidad y total, filtro categoría e insensibilidad a mayúsculas, ambos filtros, mes vacío, categoría sin coincidencias, mes inválido, `--foo`, archivo ausente no creado, bytes idénticos, JSON corrupto).
 Para `meses`: nuevo `tests/test_meses.py` (orden cronológico incl. 2025-12 < 2026-01, cantidad y total por mes, total general, mes intermedio sin gastos ausente, filtro categoría e insensibilidad a mayúsculas, categoría en un solo mes, sin gastos/archivo ausente/sin coincidencias => `No hay gastos`, `--foo` y `--mes`, archivo no creado, bytes idénticos, JSON corrupto). QA lo escribe; los tests existentes no se tocan.
+Para `buscar`: nuevo `tests/test_buscar.py` (orden por fecha, mismo día en orden de registro, coincidencia por nota y por categoría, mayúsculas, espacios extremos, filtro de mes, búsqueda en todos los meses/años sin `--mes`, pie, sin coincidencias, texto vacío/espacios, mes inválido, sin TEXTO y `--foo`, archivo ausente no creado, bytes idénticos, JSON corrupto). QA lo escribe.
 
 ## Ejecución
 `python -m gastos registrar 12.50 comida` · tests: `python -m pytest`
