@@ -193,3 +193,90 @@ Como usuario y como equipo quiero README y CHANGELOG actualizados y pruebas pyte
 
 ## Fuera de alcance
 - Editar o borrar gastos, múltiples monedas, sincronización, interfaz gráfica, presupuestos, importar CSV, cifrado.
+
+---
+
+## Incremento 2026-12: comando `mayor`
+
+### Usuario objetivo y problema
+- **Usuario objetivo:** persona que ya registra gastos en la CLI y revisa su mes con `resumen`/`listar`.
+- **Problema:** hoy no existe una forma directa de ver el gasto individual más alto del mes para detectar rápidamente su mayor salida de dinero.
+
+### MVP de este incremento (MoSCoW)
+- **must:** US-27, US-28, US-29
+- **should:** US-30
+
+### Historias refinadas (Definition of Ready)
+
+#### US-27
+- **title:** Mostrar el gasto de mayor monto del mes
+- **as_a:** persona que controla sus finanzas mensuales
+- **i_want:** ejecutar `gastos mayor` y `gastos mayor --mes AAAA-MM`
+- **so_that:** pueda identificar en segundos cuál fue mi gasto más alto del mes y tomar decisiones de control
+- **acceptance_criteria:**
+  - Given gastos en 2026-11 (2026-11-03 comida 10.00 "super", 2026-11-10 transporte 35.50 "taxi", 2026-11-20 ocio 20.00 "cine"), When ejecuto `gastos mayor --mes 2026-11`, Then la salida en stdout es una sola línea `2026-11-10 transporte 35.50 taxi` y el código de salida es 0.
+  - Given gastos en 2026-11 y fecha del sistema fijada en noviembre de 2026 para pruebas, When ejecuto `gastos mayor` sin `--mes`, Then usa el mes actual y muestra el mayor gasto de ese mes en el mismo formato de una sola línea.
+  - Given `--mes 2026-13` o `--mes abc`, When ejecuto `gastos mayor`, Then se muestra en stderr el mismo mensaje de mes inválido que `resumen` y el código de salida es 1.
+- **priority:** must
+- **size_points:** 3
+- **dependencies:** `US-05`, `US-12`, contrato CLI existente de `resumen` para `--mes` y formato de error
+- **open_questions:** []
+- **test_data:** Gastos de prueba: (2026-11-03, comida, 10.00, "super"), (2026-11-10, transporte, 35.50, "taxi"), (2026-11-20, ocio, 20.00, "cine"), más casos de mes inválido `2026-13` y `abc`.
+- **blocked_by:** null
+
+#### US-28
+- **title:** Desempate determinista para `mayor`
+- **as_a:** usuario que necesita resultados consistentes
+- **i_want:** que `gastos mayor` resuelva empates siempre igual
+- **so_that:** pueda confiar en que el comando no cambia el resultado ante los mismos datos
+- **acceptance_criteria:**
+  - Given dos gastos del mismo mes con igual monto (2026-11-05 comida 50.00 "a" y 2026-11-02 ocio 50.00 "b"), When ejecuto `gastos mayor --mes 2026-11`, Then el resultado es el más antiguo por fecha: `2026-11-02 ocio 50.00 b`.
+  - Given dos gastos del mismo mes con igual monto e igual fecha registrados en este orden: (2026-11-02 ocio 50.00 "primero"), luego (2026-11-02 comida 50.00 "segundo"), When ejecuto `gastos mayor --mes 2026-11`, Then se muestra el primero registrado: `2026-11-02 ocio 50.00 primero`.
+- **priority:** must
+- **size_points:** 2
+- **dependencies:** `US-27`, orden estable ya usado por `listar`/`buscar`
+- **open_questions:** []
+- **test_data:** Gastos de empate por monto y fecha: (2026-11-05, comida, 50.00, "a"), (2026-11-02, ocio, 50.00, "b"), (2026-11-02, ocio, 50.00, "primero"), (2026-11-02, comida, 50.00, "segundo").
+- **blocked_by:** null
+
+#### US-29
+- **title:** `mayor` de solo lectura y robusto ante archivo ausente/corrupto
+- **as_a:** usuario que cuida su historial de gastos
+- **i_want:** que `gastos mayor` nunca cree ni modifique `gastos.json` y falle de forma segura si está corrupto
+- **so_that:** mis datos no se alteren por consultar información
+- **acceptance_criteria:**
+  - Given que `gastos.json` no existe, When ejecuto `gastos mayor --mes 2026-11`, Then imprime en stdout `No hay gastos en 2026-11`, termina con código 0 y `gastos.json` sigue sin existir.
+  - Given un `gastos.json` válido, When ejecuto `gastos mayor --mes 2026-11`, Then el archivo queda byte a byte idéntico después del comando.
+  - Given un `gastos.json` corrupto, When ejecuto `gastos mayor --mes 2026-11`, Then se informa error en stderr, el código es 1 y el archivo queda byte a byte intacto.
+- **priority:** must
+- **size_points:** 2
+- **dependencies:** contrato de solo lectura existente en `resumen`, `listar`, `buscar` y `storage.cargar`
+- **open_questions:** []
+- **test_data:** 1) archivo ausente, 2) archivo válido con gastos del mes, 3) archivo corrupto con contenido `{"gastos": [`.
+- **blocked_by:** null
+
+#### US-30
+- **title:** Documentar y probar `mayor`
+- **as_a:** usuario y equipo de mantenimiento
+- **i_want:** README y pruebas automatizadas para el comando `mayor`
+- **so_that:** el comando sea descubrible y permanezca estable en futuras iteraciones
+- **acceptance_criteria:**
+  - Given el README, When se revisa la sección de uso, Then incluye `gastos mayor` y `gastos mayor --mes 2026-10` con una descripción coherente con `resumen`/`listar`.
+  - Given el README, When se revisan las garantías de solo lectura, Then `mayor` aparece junto a los comandos que no crean `gastos.json` si no existe.
+  - Given la suite de pruebas, When ejecuto `pytest`, Then existen pruebas de `mayor` para caso exitoso, desempates, mes sin gastos, mes inválido, archivo ausente, archivo corrupto y no modificación del archivo, sin tocar pruebas existentes.
+- **priority:** should
+- **size_points:** 2
+- **dependencies:** `US-27`, `US-28`, `US-29`, pipeline de CI con pytest
+- **open_questions:** []
+- **test_data:** README actualizado + fixtures de gastos de US-27/US-28 + casos de archivo ausente y corrupto.
+- **blocked_by:** null
+
+### No funcionales (incrementales)
+- El comando `mayor` debe responder en menos de 1 segundo con hasta 10 000 gastos.
+- Debe mantener el mismo estilo de mensajes y códigos de salida que `resumen` y `listar` (errores por stderr con código 1; éxito con código 0).
+- Debe mantener formato de monto con dos decimales y no usar `float`.
+
+### Fuera de alcance (incremento `mayor`)
+- Mostrar top-N gastos (solo se entrega el mayor).
+- Agregar filtros nuevos distintos de `--mes` (por categoría, rango de fechas, etc.).
+- Cambiar el formato de `gastos.json` o reglas de comandos existentes.

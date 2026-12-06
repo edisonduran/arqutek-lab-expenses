@@ -33,6 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
     bu = sub.add_parser("buscar", help="buscar gastos por texto")
     bu.add_argument("texto")
     bu.add_argument("--mes")
+    ma = sub.add_parser("mayor", help="mostrar el gasto de mayor monto del mes")
+    ma.add_argument("--mes")
     e = sub.add_parser("exportar", help="exportar a CSV")
     e.add_argument("archivo")
     e.add_argument("--mes")
@@ -83,6 +85,12 @@ def main(argv=None) -> int:
                 for g in gs:
                     print(f"{g.fecha.isoformat()} {g.categoria} {g.monto:.2f} {g.nota}".rstrip())
                 print(f"{len(gs)} gastos, total: {total:.2f}")
+        elif args.cmd == "mayor":
+            g, (a, m) = service.mayor(ruta, args.mes)
+            if g is None:
+                print(f"No hay gastos en {a:04d}-{m:02d}")
+            else:
+                print(f"{g.fecha.isoformat()} {g.categoria} {g.monto:.2f} {g.nota}".rstrip())
         else:
             n = service.exportar(ruta, args.archivo, args.mes)
             print(f"Exportados {n} gastos a {args.archivo}")

@@ -7,7 +7,7 @@
 | Ruta | Responsabilidad |
 |---|---|
 | `gastos/domain.py` | Dominio puro: Gasto, validaciones, totales (Decimal) |
-| `gastos/service.py` | Casos de uso: registrar, resumen, exportar, categorias, listar, meses, buscar |
+| `gastos/service.py` | Casos de uso: registrar, resumen, exportar, categorias, listar, meses, buscar, mayor |
 | `gastos/storage.py` | Lectura/escritura atómica de gastos.json |
 | `gastos/exporter.py` | Escritura CSV |
 | `gastos/cli.py`, `__main__.py` | Interfaz argparse, stderr, códigos de salida |
@@ -51,6 +51,17 @@ Dependencias: cli → service → (domain, storage, exporter); domain no depende
     - `cli.py`: subparser `buscar` con `texto` posicional y `--mes`. Línea por gasto idéntica a `listar`; pie `N gastos, total: X.XX`. Sin coincidencias (incluye archivo ausente) => stdout `No hay gastos que coincidan con "TEXTO"` (TEXTO ya sin espacios extremos), sin pie, código 0.
     - Errores (texto vacío, mes inválido, JSON corrupto, uso/`--foo`/sin TEXTO) por `GastoError` → stderr, código 1; archivo intacto/no creado.
     - Docs: README (Uso: `gastos buscar cine`, `gastos buscar taxi --mes 2026-10`; garantías de solo lectura mencionan `buscar`) y CHANGELOG en `[Sin publicar]`, sin tocar 0.1.0.
+14. **Comando `mayor [--mes AAAA-MM]`** (US-27..30): solo lectura, sin módulos nuevos ni cambios en gastos.json.
+    - Contrato público ya aprobado (ADR-009): subcomando `gastos mayor [--mes AAAA-MM]`.
+    - `service.mayor(ruta, mes=None, hoy=None) -> tuple[Gasto | None, tuple[int, int]]`: usa `_mes` (igual que `resumen`/`listar`), carga con `storage.cargar`, filtra por mes y elige un único gasto.
+    - Regla de selección determinista:
+      1) mayor `monto`,
+      2) empate por fecha más antigua,
+      3) empate adicional por orden de registro (aprovecha orden estable existente de `listar`/`buscar` y recorrido lineal).
+    - `cli.py`: subparser `mayor` con `--mes`. Si hay resultado, imprime una sola línea: `AAAA-MM-DD categoria 0.00 nota` (igual formato de línea de `listar` y `buscar`). Si no hay gastos en el mes, stdout `No hay gastos en AAAA-MM` y código 0.
+    - Errores (mes inválido con el mismo mensaje de `resumen`, JSON corrupto, uso) por `GastoError` → stderr, código 1.
+    - No invoca `storage.guardar`: no crea ni modifica `gastos.json`; ausente => mes vacío.
+    - Rendimiento: una carga y una pasada O(n), suficiente para 10 000 gastos < 1 s.
 
 ## Pruebas
 pytest, ejecuta `main([...])` directamente con `capsys`; fixtures con tmp_path (ausente, válido, corrupto, vacío). Unitarias del dominio (montos, fechas, mes, categoría) + integración por comando, verificando código 1 y bytes intactos. Un test de rendimiento con 10 000 gastos.
@@ -58,6 +69,7 @@ Para `categorias`: nuevo `tests/test_categorias.py` (orden, empates, Comida/COMI
 Para `listar`: nuevo `tests/test_listar.py` (orden por fecha, mismo día en orden de registro, pie con cantidad y total, filtro categoría e insensibilidad a mayúsculas, ambos filtros, mes vacío, categoría sin coincidencias, mes inválido, `--foo`, archivo ausente no creado, bytes idénticos, JSON corrupto).
 Para `meses`: nuevo `tests/test_meses.py` (orden cronológico incl. 2025-12 < 2026-01, cantidad y total por mes, total general, mes intermedio sin gastos ausente, filtro categoría e insensibilidad a mayúsculas, categoría en un solo mes, sin gastos/archivo ausente/sin coincidencias => `No hay gastos`, `--foo` y `--mes`, archivo no creado, bytes idénticos, JSON corrupto). QA lo escribe; los tests existentes no se tocan.
 Para `buscar`: nuevo `tests/test_buscar.py` (orden por fecha, mismo día en orden de registro, coincidencia por nota y por categoría, mayúsculas, espacios extremos, filtro de mes, búsqueda en todos los meses/años sin `--mes`, pie, sin coincidencias, texto vacío/espacios, mes inválido, sin TEXTO y `--foo`, archivo ausente no creado, bytes idénticos, JSON corrupto). QA lo escribe.
+Para `mayor`: nuevo `tests/test_mayor.py` (éxito con `--mes`, mes actual sin `--mes` con reloj fijo, desempate por fecha, desempate final por orden de registro, mes inválido con mismo mensaje que `resumen`, mes sin gastos, archivo ausente no creado, bytes idénticos en archivo válido, JSON corrupto con código 1 y archivo intacto). QA lo escribe; no se agregan módulos de prueba vacíos.
 
 ## Ejecución
-`python -m gastos registrar 12.50 comida` · tests: `python -m pytest`
+`python -m gastos registrar 12.50 comida` · `python -m gastos mayor --mes 2026-11` · tests: `python -m pytest`
