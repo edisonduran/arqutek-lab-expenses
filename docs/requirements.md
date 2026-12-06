@@ -184,12 +184,63 @@ Como usuario y como equipo quiero README y CHANGELOG actualizados y pruebas pyte
 - Given el CHANGELOG, when se revisa, then la entrada de `buscar` está en `[Sin publicar]` y la versión `0.1.0` no cambia.
 - Given la suite, when ejecuto `pytest`, then hay pruebas de orden por fecha, coincidencia por nota y por categoría, mayúsculas, filtro de mes, pie con cantidad y total, sin coincidencias, texto vacío, mes inválido, sin crear archivo, sin modificar datos y JSON corrupto, y las pruebas existentes siguen pasando sin modificarse.
 
+### US-27 Mostrar el gasto mayor del mes (must, 3 pts)
+Como persona que controla sus finanzas quiero `gastos mayor [--mes AAAA-MM]` para identificar rápidamente mi gasto más alto del mes y revisar su contexto.
+- dependencies: [`US-05` (regla de `--mes`), parser CLI existente, formato de salida de `listar`]
+- open_questions: []
+- test_data: `2026-11-03 comida 10.00 "almuerzo"`, `2026-11-10 transporte 45.5 "taxi aeropuerto"`, `2026-11-20 ocio 20.00 "cine"`
+- blocked_by: null
+- Given gastos en el mes actual con montos 10.00, 45.50 y 20.00, When ejecuto `gastos mayor`, Then imprime una sola línea `AAAA-MM-DD categoria 45.50 nota` del gasto mayor del mes actual y retorna código 0.
+- Given gastos en octubre y noviembre, When ejecuto `gastos mayor --mes 2026-10`, Then evalúa solo octubre y muestra una sola línea con el mayor de ese mes, con monto a dos decimales y código 0.
+- Given un gasto sin nota, When ese gasto resulta ser el mayor, Then la salida conserva el mismo estilo de `listar` (sin espacio final) y mantiene fecha, categoría y monto con dos decimales.
+
+### US-28 Desempate determinista en `mayor` (must, 2 pts)
+Como usuario quiero que `mayor` resuelva empates siempre igual para confiar en el resultado cuando hay varios gastos con el mismo monto.
+- dependencies: [`US-27`, orden estable de registro actual]
+- open_questions: []
+- test_data: `2026-11-05 comida 20.00 "A"`, `2026-11-03 ocio 20.00 "B"`, `2026-11-03 transporte 20.00 "C"` (registrados en ese orden)
+- blocked_by: null
+- Given dos gastos del mismo monto en fechas distintas del mismo mes, When ejecuto `gastos mayor --mes 2026-11`, Then elige el más antiguo por fecha.
+- Given dos gastos del mismo monto y la misma fecha, When ejecuto `gastos mayor --mes 2026-11`, Then elige el primero registrado en `gastos.json`.
+
+### US-29 Mes vacío en `mayor` (must, 1 pt)
+Como usuario quiero un mensaje claro cuando un mes no tiene gastos para distinguir ausencia de datos de un error.
+- dependencies: [`US-27`]
+- open_questions: []
+- test_data: archivo ausente; archivo con gastos solo en `2026-10`; consulta `--mes 2026-09`
+- blocked_by: null
+- Given que no existe `gastos.json`, When ejecuto `gastos mayor --mes 2026-09`, Then imprime en stdout `No hay gastos en 2026-09` y retorna código 0.
+- Given que existen gastos pero no en el mes consultado, When ejecuto `gastos mayor --mes 2026-09`, Then imprime `No hay gastos en 2026-09`, no imprime línea de gasto y retorna código 0.
+
+### US-30 `mayor` es de solo lectura y robusto (must, 2 pts)
+Como usuario quiero que `mayor` no cree ni modifique datos y trate archivos corruptos igual que `resumen` y `listar`, para no arriesgar mi información.
+- dependencies: [`US-27`, `US-29`, manejo actual de errores en `storage.cargar`]
+- open_questions: []
+- test_data: archivo válido con bytes conocidos; archivo corrupto `b"{no es json"`; archivo ausente
+- blocked_by: null
+- Given que `gastos.json` no existe, When ejecuto `gastos mayor`, Then termina con código 0 y `gastos.json` sigue sin crearse.
+- Given un `gastos.json` válido, When ejecuto `gastos mayor`, Then el archivo queda byte a byte idéntico.
+- Given un `gastos.json` corrupto o vacío, When ejecuto `gastos mayor`, Then muestra error en stderr, retorna código 1 y no sobrescribe el archivo.
+- Given `--mes` inválido (`2026-13` o `abc`) o un argumento desconocido (`--foo`), When ejecuto `gastos mayor`, Then sigue el mismo estilo de error de `resumen`/`listar` en stderr y retorna código 1.
+
+### US-31 Documentar y cubrir `mayor` con pruebas (should, 2 pts)
+Como usuario y como equipo quiero README/CHANGELOG actualizados y pruebas de aceptación de `mayor` para descubrir el comando y evitar regresiones.
+- dependencies: [`US-27`, `US-28`, `US-29`, `US-30`]
+- open_questions: []
+- test_data: comandos `gastos mayor` y `gastos mayor --mes 2026-10`; casos de empate, mes vacío, archivo corrupto
+- blocked_by: null
+- Given el README, When se revisa, Then la sección Uso incluye `gastos mayor` y `gastos mayor --mes 2026-10`, y la línea de garantías de solo lectura menciona `mayor` junto a `resumen`, `categorias`, `listar`, `meses`, `buscar` y `exportar`.
+- Given el CHANGELOG, When se revisa, Then la entrada de `mayor` aparece bajo `## [Sin publicar]` y no modifica la sección `## [0.1.0]`.
+- Given la suite, When ejecuto `pytest`, Then existen pruebas para mayor monto, desempates, mes vacío, mes inválido, argumento desconocido, archivo ausente sin creación, archivo intacto y JSON corrupto.
+
 ## No funcionales
 - Python 3.11, solo biblioteca estándar (pytest solo para pruebas).
 - Decimal para dinero; nunca float.
 - Escritura del JSON atómica (archivo temporal + reemplazo) para no corromper datos.
 - Mensajes en español, claros, en stderr para errores.
 - Ejecución en menos de 1 s con hasta 10 000 gastos.
+- Desempates deterministas y estables en salidas de lectura (`listar`, `buscar`, `mayor`) para garantizar resultados reproducibles.
 
 ## Fuera de alcance
 - Editar o borrar gastos, múltiples monedas, sincronización, interfaz gráfica, presupuestos, importar CSV, cifrado.
+- Cambiar el esquema de `gastos.json` o agregar índices/metadata de auditoría para acelerar consultas.

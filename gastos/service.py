@@ -86,3 +86,13 @@ def buscar(ruta, texto, mes=None):
     sel = [g for g in sel if q in g.nota.lower() or q in g.categoria.lower()]
     sel = domain.ordenar_por_fecha(sel)
     return sel, sum((g.monto for g in sel), Decimal("0.00"))
+
+
+def mayor(ruta, mes=None, hoy=None):
+    """Devuelve (gasto mayor o None, (año, mes)); solo lectura."""
+    a, m = _mes(mes, hoy)
+    sel = domain.filtrar_mes(storage.cargar(ruta), a, m)
+    if not sel:
+        return None, (a, m)
+    # Mayor monto; desempate por fecha más antigua; empate final por orden estable.
+    return min(sel, key=lambda g: (-g.monto, g.fecha)), (a, m)
