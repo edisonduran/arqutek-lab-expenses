@@ -28,6 +28,8 @@ def build_parser() -> argparse.ArgumentParser:
     li = sub.add_parser("listar", help="listar los gastos del mes")
     li.add_argument("--mes")
     li.add_argument("--categoria")
+    ta = sub.add_parser("tabla", help="gastos del mes como tabla")
+    ta.add_argument("--mes")
     me = sub.add_parser("meses", help="meses con gastos")
     me.add_argument("--categoria")
     bu = sub.add_parser("buscar", help="buscar gastos por texto")
@@ -69,6 +71,16 @@ def main(argv=None) -> int:
                 for g in gs:
                     print(f"{g.fecha.isoformat()} {g.categoria} {g.monto:.2f} {g.nota}".rstrip())
                 print(f"{len(gs)} gastos, total: {total:.2f}")
+        elif args.cmd == "tabla":
+            gs, _total, (a, m) = service.listar(ruta, args.mes, None)
+            if not gs:
+                print(f"No hay gastos en {a:04d}-{m:02d}")
+            else:
+                from tabulate import tabulate
+                filas = [(g.fecha.isoformat(), g.categoria, f"{g.monto:.2f}", g.nota) for g in gs]
+                print(tabulate(filas, headers=["Fecha", "Categoría", "Monto", "Nota"],
+                               tablefmt="simple", disable_numparse=True,
+                               colalign=("left", "left", "right", "left")))
         elif args.cmd == "meses":
             lista, total = service.meses(ruta, args.categoria)
             if not lista:

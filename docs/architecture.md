@@ -1,6 +1,6 @@
 # Arquitectura — gastos
 
-**Stack:** Python 3.11, solo stdlib (argparse, json, decimal, csv, datetime, pathlib, os); pytest solo para pruebas.
+**Stack:** Python 3.11, stdlib (argparse, json, decimal, csv, datetime, pathlib, os) y `tabulate==0.10.0` (única dependencia de ejecución, solo para `tabla`); pytest solo para pruebas.
 **Riesgo:** bajo (herramienta local, sin infraestructura ni seguridad; el único contrato público es el formato de gastos.json y la CLI).
 
 ## Capas y módulos
@@ -58,6 +58,14 @@ Dependencias: cli → service → (domain, storage, exporter); domain no depende
     - Errores (mes inválido, JSON corrupto/vacío, uso/`--foo`) por la misma ruta que `resumen`/`listar`: stderr y código 1; no usa `storage.guardar`.
     - Rendimiento: O(n) sobre los gastos del mes, sin estructuras extra; con 10 000 gastos queda muy por debajo de 1 s.
     - Docs: README (uso `gastos mayor`, `gastos mayor --mes 2026-10`; garantías de solo lectura mencionan `mayor`) y CHANGELOG en `[Sin publicar]`.
+15. **Comando `tabla [--mes AAAA-MM]` y dependencia `tabulate==0.10.0`** (US-32..36): solo lectura, sin módulos nuevos ni cambios en gastos.json.
+    - `pyproject.toml`: `dependencies = ["tabulate==0.10.0"]` (versión exacta, sin rangos); pytest sigue solo en el extra `test`. Dockerfile y CI ya usan `pip install`, no cambian.
+    - `service.listar(ruta, mes, None, hoy)` se reutiliza tal cual (selección, orden por fecha estable, mes efectivo); no se añade función de servicio nueva.
+    - `cli.py`: subparser `tabla` solo con `--mes`. `import tabulate` solo en `cli.py` (interfaz; dominio y servicio no dependen de ella). Filas `[fecha.isoformat(), categoria, f"{monto:.2f}", nota]`; `tabulate(filas, headers=["Fecha","Categoría","Monto","Nota"], tablefmt="simple", colalign=("left","left","right","left"))`. El monto va como cadena con dos decimales (Decimal, nunca float) para que tabulate no lo reformatee; `disable_numparse=True` evita que convierta las cadenas a número. Sin pie ni total.
+    - Sin gastos (incluye archivo ausente) => stdout `No hay gastos en AAAA-MM`, sin cabeceras, código 0.
+    - Errores (mes inválido, JSON corrupto, uso/`--foo`) por `GastoError` → stderr, código 1; no usa `storage.guardar`.
+    - Docs: README (Uso: `gastos tabla`, `gastos tabla --mes 2026-10`; solo lectura menciona `tabla`; línea «tabulate es la única dependencia», ajustando mínimamente «solo biblioteca estándar») y CHANGELOG en `[Sin publicar]`, sin tocar 0.1.0.
+    - Entorno: el Developer/DevOps debe instalar `tabulate==0.10.0` (`pip install -e ".[test]"`) para que las pruebas lo importen.
 
 ## Pruebas
 pytest, ejecuta `main([...])` directamente con `capsys`; fixtures con tmp_path (ausente, válido, corrupto, vacío). Unitarias del dominio (montos, fechas, mes, categoría) + integración por comando, verificando código 1 y bytes intactos. Un test de rendimiento con 10 000 gastos.
@@ -66,6 +74,7 @@ Para `listar`: nuevo `tests/test_listar.py` (orden por fecha, mismo día en orde
 Para `meses`: nuevo `tests/test_meses.py` (orden cronológico incl. 2025-12 < 2026-01, cantidad y total por mes, total general, mes intermedio sin gastos ausente, filtro categoría e insensibilidad a mayúsculas, categoría en un solo mes, sin gastos/archivo ausente/sin coincidencias => `No hay gastos`, `--foo` y `--mes`, archivo no creado, bytes idénticos, JSON corrupto). QA lo escribe; los tests existentes no se tocan.
 Para `buscar`: nuevo `tests/test_buscar.py` (orden por fecha, mismo día en orden de registro, coincidencia por nota y por categoría, mayúsculas, espacios extremos, filtro de mes, búsqueda en todos los meses/años sin `--mes`, pie, sin coincidencias, texto vacío/espacios, mes inválido, sin TEXTO y `--foo`, archivo ausente no creado, bytes idénticos, JSON corrupto). QA lo escribe.
 Para `mayor`: nuevo `tests/test_mayor.py` (mayor monto del mes actual, filtro `--mes`, salida sin espacio final con nota vacía, desempate por fecha más antigua, desempate final por orden de registro en misma fecha, mes vacío/archivo ausente => `No hay gastos en AAAA-MM`, mes inválido, argumento desconocido `--foo`, archivo no creado, bytes idénticos, JSON corrupto o vacío). QA lo escribe.
+Para `tabla`: nuevo `tests/test_tabla.py` (salida igual a `tabulate(..., tablefmt="simple")` con cabeceras, monto con dos decimales a la derecha, nota vacía, orden y empate de fecha, filtro `--mes`, sin pie, mes vacío/archivo ausente, mes inválido, `--foo`, archivo no creado, bytes idénticos, JSON corrupto). QA lo escribe; los tests existentes no se tocan.
 
 ## Ejecución
 `python -m gastos registrar 12.50 comida` · tests: `python -m pytest`

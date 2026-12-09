@@ -1,6 +1,6 @@
 # Requisitos: gastos (CLI de gastos personales)
 
-Herramienta de línea de comandos en Python 3.11, solo biblioteca estándar. Persistencia en `gastos.json` en la carpeta actual.
+Herramienta de línea de comandos en Python 3.11, solo biblioteca estándar (excepto `tabulate`, ver US-35). Persistencia en `gastos.json` en la carpeta actual.
 
 ## Supuestos (interpretaciones propuestas, el PO puede corregirlas)
 - Los montos usan Decimal con exactamente dos decimales (redondeo ROUND_HALF_UP si se dan más de dos; se rechaza si no es numérico).
@@ -16,6 +16,8 @@ Herramienta de línea de comandos en Python 3.11, solo biblioteca estándar. Per
 - `meses`: línea por mes `AAAA-MM: N gastos, total: 0.00` (mismo estilo que el pie de `listar`, "gastos" también si N=1) y última línea `total: 0.00` con el total general; orden cronológico ascendente; solo meses con gastos, sobre todos los años; sin `--mes` (argumento desconocido, error de uso); sin gastos o filtro sin coincidencias imprime `No hay gastos` (sin mes, porque abarca todos) con código 0.
 
 - `buscar`: `gastos buscar TEXTO [--mes AAAA-MM]`; coincide si TEXTO (sin espacios en los extremos, sin distinguir mayúsculas) está contenido en la nota o en la categoría; sin `--mes` busca en todos los meses y años (como `meses`), con `--mes` solo en ese mes; orden por fecha ascendente, empate por orden de registro; línea por gasto y pie con el mismo formato que `listar` (`AAAA-MM-DD categoria monto nota`, `N gastos, total: 0.00`); sin coincidencias imprime `No hay gastos que coincidan con "TEXTO"` en stdout con código 0; TEXTO vacío o solo espacios: error en stderr `Error: el texto de búsqueda no puede estar vacío` y código 1; falta de TEXTO es error de uso (código 1).
+
+- `tabla`: `gastos tabla [--mes AAAA-MM]`; misma selección y orden que `listar` (sin `--categoria`); tabla dibujada por `tabulate` con formato `simple`, columnas `Fecha`, `Categoría`, `Monto`, `Nota`; monto con dos decimales alineado a la derecha; sin pie ni total; mes sin gastos imprime `No hay gastos en AAAA-MM` con código 0; mes inválido, JSON corrupto y argumento desconocido igual que `listar`. `tabulate==0.10.0` es la primera dependencia del proyecto.
 
 ## Historias
 
@@ -233,8 +235,61 @@ Como usuario y como equipo quiero README/CHANGELOG actualizados y pruebas de ace
 - Given el CHANGELOG, When se revisa, Then la entrada de `mayor` aparece bajo `## [Sin publicar]` y no modifica la sección `## [0.1.0]`.
 - Given la suite, When ejecuto `pytest`, Then existen pruebas para mayor monto, desempates, mes vacío, mes inválido, argumento desconocido, archivo ausente sin creación, archivo intacto y JSON corrupto.
 
+### US-32 Mostrar los gastos del mes como tabla (must, 3 pts)
+Como persona que controla sus finanzas quiero `gastos tabla [--mes AAAA-MM]` para ver los gastos del mes en una tabla de texto alineada y leerlos de un vistazo.
+- dependencies: [`US-05` (regla de `--mes`), `US-12` (orden y selección como `listar`), biblioteca `tabulate` (US-35)]
+- open_questions: []
+- test_data: 2026-11-20 ocio 20.00 nota "cine"; 2026-11-03 comida 10 sin nota; 2026-11-10 transporte 3.5 nota "taxi"; 2026-10-05 comida 7.25 "pan" (mes actual 2026-11)
+- blocked_by: null
+- Given los gastos de prueba, When ejecuto `gastos tabla` (mes actual 2026-11), Then stdout es exactamente la salida de `tabulate` con `tablefmt="simple"` y cabeceras `Fecha`, `Categoría`, `Monto`, `Nota`, con las filas 2026-11-03, 2026-11-10 y 2026-11-20 (el gasto de octubre no aparece), y el código es 0.
+- Given los mismos gastos, When veo la columna Monto, Then cada monto tiene dos decimales (`10.00`, `3.50`, `20.00`) y está alineado a la derecha; Fecha, Categoría y Nota se alinean a la izquierda, y un gasto sin nota deja la celda Nota vacía.
+- Given dos gastos con la misma fecha registrados en orden A y luego B, When ejecuto `gastos tabla`, Then A aparece antes que B (orden de fecha y, en empate, de registro).
+- Given gastos de octubre y noviembre, When ejecuto `gastos tabla --mes 2026-10`, Then solo aparecen los de octubre.
+- Given gastos válidos, When ejecuto `gastos tabla`, Then no se imprime pie ni total (solo la tabla).
+
+### US-33 Mes sin gastos y errores en `tabla` (must, 2 pts)
+Como usuario quiero que `tabla` avise claramente cuando no hay gastos o la entrada es inválida, con el mismo estilo y mensajes que `listar`, para no confundir un mes vacío con un fallo.
+- dependencies: [`US-32`, manejo de errores existente (`GastoError`, stderr, código 1)]
+- open_questions: []
+- test_data: archivo ausente; archivo con gastos solo en 2026-10; `--mes 2026-09`, `--mes 2026-13`, `--mes abc`, `--foo`
+- blocked_by: null
+- Given un mes sin gastos (o sin gastos.json), When ejecuto `gastos tabla --mes 2026-09`, Then se imprime en stdout `No hay gastos en 2026-09`, sin tabla ni cabeceras, y el código es 0.
+- Given `--mes 2026-13` o `--mes abc`, When ejecuto `gastos tabla`, Then se muestra en stderr el mismo mensaje de mes inválido que `resumen` y `listar` y el código es 1.
+- Given un argumento desconocido (`gastos tabla --foo`), When ejecuto, Then error de uso en stderr y código 1.
+
+### US-34 `tabla` es de solo lectura y robusto (must, 2 pts)
+Como usuario quiero que `tabla` nunca cambie ni cree mis datos y respete archivos dañados, para no perder información.
+- dependencies: [`US-32`, `storage.cargar`]
+- open_questions: []
+- test_data: archivo ausente; archivo válido con bytes conocidos; archivo `b"{no es json"`
+- blocked_by: null
+- Given que gastos.json no existe, When ejecuto `gastos tabla`, Then termina con código 0 y gastos.json sigue sin existir.
+- Given un gastos.json válido, When ejecuto `gastos tabla`, Then el archivo queda byte a byte idéntico.
+- Given un gastos.json con JSON corrupto, When ejecuto `gastos tabla`, Then se informa el error en stderr (mismo mensaje que `listar`), el código es 1 y el archivo queda byte a byte intacto.
+
+### US-35 Declarar e instalar la dependencia `tabulate` (must, 2 pts)
+Como equipo quiero declarar `tabulate==0.10.0` como primera dependencia del proyecto y tenerla instalada, para que `tabla` funcione de forma reproducible en el entorno, CI y Docker.
+- dependencies: [`pyproject.toml`, entorno del proyecto; el Dockerfile y el CI ya instalan el paquete con `pip install`]
+- open_questions: []
+- test_data: `pyproject.toml` con `dependencies = ["tabulate==0.10.0"]`; `python -c "import tabulate"` y `pip show tabulate` en el entorno del proyecto
+- blocked_by: null
+- Given `pyproject.toml`, When se revisa `[project] dependencies`, Then contiene exactamente `tabulate==0.10.0` (versión fija, sin rangos ni `>=`/`~=`) y `pytest` sigue solo en `test`.
+- Given el entorno del proyecto, When ejecuto `python -c "import tabulate"`, Then funciona y `pip show tabulate` informa la versión 0.10.0.
+- Given una instalación limpia con `pip install -e ".[test]"` (o `pip install .` del Dockerfile), When ejecuto `gastos tabla`, Then `tabulate` se instala como dependencia y el comando funciona sin pasos adicionales.
+- Given el resto de comandos, When ejecuto `pytest`, Then las pruebas existentes siguen pasando sin modificarse.
+
+### US-36 Documentar `tabla` y probarlo (should, 2 pts)
+Como usuario y como equipo quiero README y CHANGELOG actualizados y pruebas pytest del comando para descubrirlo y evitar regresiones.
+- dependencies: [`US-32`, `US-33`, `US-34`, `US-35`]
+- open_questions: []
+- test_data: comandos `gastos tabla` y `gastos tabla --mes 2026-10`; casos de orden, empate de fecha, mes vacío, mes inválido, archivo ausente, archivo corrupto
+- blocked_by: null
+- Given el README, When se revisa, Then la sección Uso incluye `gastos tabla` y `gastos tabla --mes 2026-10`, la lista de solo lectura menciona `tabla`, y hay una línea que dice que `tabulate` es la única dependencia; lo ya escrito no se reescribe (la frase «solo biblioteca estándar» se ajusta únicamente en lo necesario para no contradecir esa línea).
+- Given el CHANGELOG, When se revisa, Then la entrada de `tabla` y de la dependencia está bajo `## [Sin publicar]` y `## [0.1.0]` no cambia.
+- Given la suite, When ejecuto `pytest`, Then hay pruebas de formato `simple` con cabeceras, monto con dos decimales alineado a la derecha, orden por fecha y empate por registro, mes vacío, mes inválido, argumento desconocido, sin crear archivo, sin modificar datos y JSON corrupto, y las pruebas existentes siguen pasando sin modificarse.
+
 ## No funcionales
-- Python 3.11, solo biblioteca estándar (pytest solo para pruebas).
+- Python 3.11; la única dependencia de ejecución es `tabulate==0.10.0` (versión exacta); el resto, biblioteca estándar (pytest solo para pruebas).
 - Decimal para dinero; nunca float.
 - Escritura del JSON atómica (archivo temporal + reemplazo) para no corromper datos.
 - Mensajes en español, claros, en stderr para errores.
