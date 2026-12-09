@@ -1,6 +1,6 @@
 # gastos
 
-CLI de gastos personales en Python 3.11, solo biblioteca estándar. Guarda los datos en `gastos.json`.
+CLI de gastos personales en Python 3.11, biblioteca estándar más `tabulate`. Guarda los datos en `gastos.json`.
 
 ## Instalación
 
@@ -23,6 +23,8 @@ gastos categorias --mes 2026-10
 gastos listar                                         # gastos del mes por fecha
 gastos listar --mes 2026-10
 gastos listar --categoria comida
+gastos tabla                                          # gastos del mes como tabla
+gastos tabla --mes 2026-10
 gastos meses                                          # meses con gastos
 gastos meses --categoria comida
 gastos buscar cine                                       # busca en nota o categoría
@@ -35,8 +37,9 @@ gastos exportar salida.csv --mes 2026-10              # CSV: fecha,categoria,mon
 - Montos con Decimal y dos decimales (ROUND_HALF_UP); deben ser > 0.
 - Las categorías se guardan en minúsculas.
 - Errores: mensaje en stderr y código de salida 1; éxito: 0.
-- `resumen`, `categorias`, `listar`, `meses` y `exportar`, y también `buscar` y `mayor`, no crean `gastos.json` si no existe.
+- `resumen`, `categorias`, `listar`, `meses` y `exportar`, y también `buscar`, `mayor` y `tabla`, no crean `gastos.json` si no existe.
 - Para buscar un texto que empieza por `-`, use `--`: `gastos buscar -- -5`.
+- `tabulate` es la única dependencia del proyecto.
 - Un `gastos.json` corrupto o vacío nunca se sobrescribe.
 
 ## Datos
